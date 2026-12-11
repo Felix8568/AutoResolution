@@ -67,21 +67,23 @@ object AccessibilityRepair {
             // ① 未启用 → 追加并打开总开关（Shizuku 自动授权）
             Log.d(TAG, "enabling accessibility service via shizuku")
             val newList = (services + COMPONENT).joinToString(":")
+            // 单条命令内顺序执行：execShellAsync 各自新建线程，两条命令先后无保证
             ResolutionManager.execShellAsync(
-                "settings put secure enabled_accessibility_services \"$newList\""
+                "settings put secure enabled_accessibility_services \"$newList\"; " +
+                    "sleep 1; settings put secure accessibility_enabled 1"
             )
-            ResolutionManager.execShellAsync("sleep 1; settings put secure accessibility_enabled 1")
             return
         }
 
         // ② 已启用但未绑定（force-stop/重装后 AMS 不重绑）→ 移除再恢复，强制重绑
         Log.d(TAG, "service enabled but unbound, re-binding via settings rewrite")
         val without = services.filter { it != COMPONENT }.joinToString(":")
+        // 移除→等待系统解绑→恢复→开总开关必须在同一条命令内顺序执行，
+        // 拆成两条时恢复可能先于移除执行，组件会被永久删除
         ResolutionManager.execShellAsync(
-            "settings put secure enabled_accessibility_services \"$without\""
-        )
-        ResolutionManager.execShellAsync(
-            "sleep 1; settings put secure enabled_accessibility_services \"$current\"; " +
+            "settings put secure enabled_accessibility_services \"$without\"; " +
+                "sleep 1; " +
+                "settings put secure enabled_accessibility_services \"$current\"; " +
                 "settings put secure accessibility_enabled 1"
         )
     }

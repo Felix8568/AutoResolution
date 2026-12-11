@@ -1,6 +1,8 @@
 package top.loongway.autoresolution
 
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,10 +37,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val appContext get() = getApplication<Application>()
 
+    private val binderReceived = Shizuku.OnBinderReceivedListener { refresh() }
+    private val binderDead = Shizuku.OnBinderDeadListener { refresh() }
+
     init {
         // 无障碍服务连上/断开 → 实时刷新状态行
         CursorAccessibilityService.onStateChanged = { refresh() }
+        // Shizuku 服务启动/停止 → 立即重算状态，避免界面停留在过期结果上
+        val main = Handler(Looper.getMainLooper())
+        Shizuku.addBinderReceivedListenerSticky(binderReceived, main)
+        Shizuku.addBinderDeadListener(binderDead, main)
         refresh()
+    }
+
+    override fun onCleared() {
+        Shizuku.removeBinderReceivedListener(binderReceived)
+        Shizuku.removeBinderDeadListener(binderDead)
+        CursorAccessibilityService.onStateChanged = null
+        super.onCleared()
     }
 
     fun onEvent(event: MainEvent) {
